@@ -1,0 +1,383 @@
+<html>
+<head>
+<title>Print</title>
+</head>
+<body>
+
+<div class="toolbar">
+    <button onclick="tool='line'">Line /</button>
+    <button onclick="tool='rect'">Rect ⬜️</button>
+    <button onclick="tool='ellipse'">Circle ⚪️</button>
+    <button onclick="tool='pencil'">Pencil ✏️</button>
+    <button onclick="tool='eraser'">Eraser</button>
+    <label>Size:</label>
+
+<select id="brushSize">
+    <option value="1">1 px</option>
+    <option value="2">2 px</option>
+    <option value="3">3 px</option>
+    <option value="5">5 px</option>
+    <option value="8">8 px</option>
+    <option value="10">10 px</option>
+    <option value="15">15 px</option>
+</select>
+    <input type="color" id="colorPicker" value="#000000">
+</div>
+<canvas id="canvas" width="500" height="500"
+style="width:700px; height:700px; border:1px solid #000; image-rendering: pixelated;">
+</canvas>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const imageData = ctx.createImageData(canvas.width, canvas.height);
+const pixels = imageData.data; // Array of color [R,G,B,A, R,G,B,A, ...]
+
+function putPixel(x, y, r, g, b, a = 255) {
+
+    for(let dy = 0; dy < brushSize; dy++){
+        for(let dx = 0; dx < brushSize; dx++){
+
+            let px = x + dx;
+            let py = y + dy;
+
+            if(
+                px < 0 ||
+                py < 0 ||
+                px >= canvas.width ||
+                py >= canvas.height
+            ) continue;
+
+            const idx = (py * canvas.width + px) * 4;
+
+            pixels[idx] = r;
+            pixels[idx+1] = g;
+            pixels[idx+2] = b;
+            pixels[idx+3] = a;
+        }
+    }
+}
+
+function drawLine(x1, y1, x2, y2, r, g, b, a = 255) {
+  const dx = Math.abs(x2 - x1); 
+  const dy = Math.abs(y2 - y1);
+
+  if(dx > dy) {
+    const m = (y2 - y1) / (x2 - x1);
+    const c = y1 - m * x1;
+    for (let x = Math.min(x1, x2); x <= Math.max(x1, x2); x++) {
+      const y = Math.round(m * x + c);
+      putPixel(x, y, r, g, b, a);
+    }
+  } else {
+    const m = (x2 - x1) / (y2 - y1);
+    const c = x1 - m * y1;
+    for (let y = Math.min(y1, y2); y <= Math.max(y1, y2); y++) {
+      const x = Math.round(m * y + c);
+      putPixel(x, y, r, g, b, a);
+    }
+  }
+}
+
+function drawRect(x1, y1, x2, y2, r, g, b, a = 255) {
+  drawLine(x1, y1, x2, y1, r, g, b, a); // Top edge
+  drawLine(x2, y1, x2, y2, r, g, b, a); // Right edge
+  drawLine(x2, y2, x1, y2, r, g, b, a); // Bottom edge
+  drawLine(x1, y2, x1, y1, r, g, b, a); // Left edge
+}
+
+function drawRectFilled(x1, y1, x2, y2, r, g, b, a = 255) { 
+  for (let y = y1; y <= y2; y++) {
+    for (let x = x1; x <= x2; x++) {
+      putPixel(x, y, r, g, b, a);
+    }
+  }
+}
+
+function drawRectGradient(x1, y1, x2, y2, r1, g1, b1, r2, g2, b2) {
+  for (let y = y1; y <= y2; y++) {
+    const t = (y - y1) / (y2 - y1);
+    const r = Math.round(r1 * (1 - t) + r2 * t);
+    const g = Math.round(g1 * (1 - t) + g2 * t);
+    const b = Math.round(b1 * (1 - t) + b2 * t);
+    for (let x = x1; x <= x2; x++) {
+      putPixel(x, y, r, g, b);
+    }
+  }
+}
+
+function drawEllipse(cx, cy, rx, ry, r, g, b, a = 255) {
+  for (let y = -ry; y <= ry; y++) {
+    for (let x = -rx; x <= rx; x++) {
+      if ((x * x) / (rx * rx) + (y * y) / (ry * ry) < 1) {
+        putPixel(cx + x, cy + y, r, g, b, a);
+      }
+    }
+  }
+}
+function drawEllipseOutline(cx, cy, rx, ry, r, g, b, a = 255) {
+
+    for (let angle = 0; angle < 360; angle += 0.2) {
+
+        const rad = angle * Math.PI / 180;
+
+        const x = Math.round(cx + rx * Math.cos(rad));
+        const y = Math.round(cy + ry * Math.sin(rad));
+
+        putPixel(x, y, r, g, b, a);
+    }
+}
+
+
+function toScaledMousePos(posX, posY) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  return {
+    x: Math.floor((posX - rect.left) * scaleX),
+    y: Math.floor((posY - rect.top) * scaleY)
+  };
+}
+const colorPicker = document.getElementById("colorPicker");
+
+colorPicker.addEventListener("input", function () { //เลือกสี
+
+    const hex = this.value;
+
+    r = parseInt(hex.substring(1,3),16);
+    g = parseInt(hex.substring(3,5),16);
+    b = parseInt(hex.substring(5,7),16);
+
+});
+document.getElementById("brushSize").addEventListener("change", function () { //เปลี่ยนขนาดแปลง
+    brushSize = parseInt(this.value);
+});
+
+
+let tool = "pencil";
+let brushSize = 1;
+
+let startX = 0;
+let startY = 0;
+let backupImage;
+
+let isDragging = false; 
+let previousX = 0;
+let previousY = 0;
+let r = 0, g = 0, b = 0, a = 255; // Default color
+let degree = 0;
+let scale = 1;
+let mouseX = 0, mouseY = 0;
+
+canvas.addEventListener('click', (event) => {
+  const { x, y } = toScaledMousePos(event.clientX, event.clientY);
+  console.log('Mouse click', x, y);
+});
+
+canvas.addEventListener('mousedown', (event) => {
+
+    const {x,y}=toScaledMousePos(event.clientX,event.clientY);
+
+    backupImage = new Uint8ClampedArray(imageData.data);
+
+    isDragging = true;
+
+    startX = x;
+    startY = y;
+
+    previousX = x;
+    previousY = y;
+});
+
+canvas.addEventListener('mouseup', (event) => {
+  const {x,y}=toScaledMousePos(event.clientX,event.clientY);
+
+    if(tool=="line"){
+
+        drawLine(startX,startY,x,y,r,g,b);
+
+        ctx.putImageData(imageData,0,0);
+
+    }
+    else if(tool=="rect"){
+
+    drawRect(startX,startY,x,y,r,g,b);
+
+    ctx.putImageData(imageData,0,0);
+
+    }
+    else if(tool=="rectFilled"){
+
+        drawRectFilled(startX,startY,x,y,r,g,b);
+
+        ctx.putImageData(imageData,0,0);
+
+    }
+    else if(tool=="ellipse"){ // วาดวงรีแบบไม่เติมสี
+
+    const rx = Math.round(Math.abs(x - startX) / 2);
+    const ry = Math.round(Math.abs(y - startY) / 2);
+
+    const cx = Math.round((startX + x) / 2);
+    const cy = Math.round((startY + y) / 2);
+
+    drawEllipseOutline(cx, cy, rx, ry, r, g, b);
+
+    ctx.putImageData(imageData,0,0);
+
+    }
+
+    isDragging = false;
+});
+
+canvas.addEventListener('mousemove', (event) => {
+    const {x,y}=toScaledMousePos(event.clientX,event.clientY);
+
+    if(isDragging){
+
+        if(tool=="pencil"){
+
+          drawLine(previousX,previousY,x,y,r,g,b);
+
+        }
+        else if(tool=="eraser"){
+
+          drawLine(previousX,previousY,x,y,255,255,255);
+
+}
+        else{
+
+            imageData.data.set(backupImage);
+
+            if(tool=="line"){
+                drawLine(startX,startY,x,y,r,g,b);
+            }
+            else if(tool=="rect"){
+                drawRect(startX,startY,x,y,r,g,b);
+            }
+            else if(tool=="ellipse"){
+
+                const rx = Math.round(Math.abs(x - startX) / 2);
+                const ry = Math.round(Math.abs(y - startY) / 2);
+
+                const cx = Math.round((startX + x) / 2);
+                const cy = Math.round((startY + y) / 2);
+
+                drawEllipseOutline(cx, cy, rx, ry, r, g, b);
+
+            }
+        }
+
+        ctx.putImageData(imageData,0,0);
+    }
+
+    previousX = x;
+    previousY = y;
+});
+/*canvas.addEventListener('mousemove', (event) => {
+  const {x,y}=toScaledMousePos(event.clientX,event.clientY);
+
+    if(isDragging && tool=="pencil"){
+
+        drawLine(previousX,previousY,x,y,r,g,b);
+
+        ctx.putImageData(imageData,0,0);
+
+    }
+*/
+  //  previousX = x;
+  //  previousY = y;  
+  /*const { x, y } = toScaledMousePos(event.clientX, event.clientY);
+
+  mouseX = x;
+  mouseY = y;
+
+  if(isDragging) {
+    drawLine(previousX, previousY, x, y, r, g, b); // Draw a line from previous position to current position with the current color
+    //putPixel(x, y, r, g, b); // Draw a pixel at current position with the current color
+    ctx.putImageData(imageData, 0, 0);
+  }
+  previousX = x;
+  previousY = y;*/
+
+window.addEventListener('keydown', (event) => {
+  console.log('Key down:', event.key);
+  if(event.key === '1') {
+    r = 255; g = 0; b = 0; // Change to red
+  }
+  else if(event.key === '2') {
+    r = 0; g = 255; b = 0; // Change to green
+  }
+  else if(event.key === '3') {
+    r = 0; g = 0; b = 255; // Change to blue
+  }
+  else if(event.key === '0') {
+    r = 0; g = 0; b = 0; // Change to black
+  }
+  else if(event.key=="p"){
+
+    tool="pencil";
+
+  }
+  else if(event.key=="l"){
+
+    tool="line";
+
+}
+  else if(event.key=="r"){
+
+    tool="rect";
+
+  }
+  else if(event.key=="f"){
+
+    tool="rectFilled";
+
+  }
+  else if(event.key=="c"){
+
+    tool="ellipse";
+
+  }
+  else if(event.key=="x"){
+    tool="eraser";
+}
+});
+window.addEventListener('keyup', (event) => {
+  console.log('Key up:', event.key);
+});
+
+/*drawLine(10, 10, 12, 190, 255, 0, 0); // Draw a red line
+drawRect(50, 70, 150, 120, 0, 255, 0); // Draw a green rectangle
+drawRectFilled(60, 80, 140, 110, 0, 0, 255); // Draw a filled blue rectangle
+drawRectGradient(160, 70, 190, 120, 255, 0, 0, 0, 255, 0); // Draw a gradient rectangle
+drawEllipse(100, 150, 30, 60, 255, 255, 0); // Draw a yellow ellipse
+drawSprite(spaceInvaderSprite, 20, 30, 0, 255, 255); // Draw a cyan space invader sprite
+drawSprite(smileSprite, 80, 30, 255, 0, 255); // Draw a magenta smile sprite*/
+
+//drawSpriteRotateScale(pencilSprite, 100, 100, 45, 0 ,255 , 255)
+
+
+/*for(let alien = 0; alien < 3; alien++) {
+  for(let row = 0; row < 3; row++) {
+    drawSprite(pencilSprite, 20 + alien * 20, 100 + row * 20, 0, 255, 128); // Draw multiple pencils in rows
+  }
+} */
+
+ctx.putImageData(imageData, 0, 0);
+
+/*function animate() {
+    drawRectFilled(0 , 0 , canvas.width , canvas.height , 255 , 255, 255);
+    //drawSprite24Bit(smileSprite24Bit32x32,40,20); // วาด smileSprite24Bit32x32
+    drawLine(0, 200, 50, 200, 0, 0, 0); // วาดเส้นแนวนอน
+    drawLine(50, 200, 50, 0, 0, 0); // วาดเส้นแนวตั้ง
+    //degree += 1; //หมุนไปเรื่อยๆ
+    drawSpriteRotateScale(pencilSprite, mouseX, mouseY, degree ,scale, scale , r , g , b);
+    ctx.putImageData(imageData, 0, 0);
+    requestAnimationFrame(animate);
+}
+animate();*/
+
+</script>
+</body>
+</html>
